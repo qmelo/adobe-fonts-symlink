@@ -1,0 +1,8 @@
+[project]
+name = "adobe-fonts-symlink"
+version = "0.1.0"
+description = "Adobe Fontsのフォントファイルへのシンボリックリンクを作成するツール"
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
