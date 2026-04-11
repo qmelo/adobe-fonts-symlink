@@ -14,14 +14,24 @@ DEST_DIR = Path("./adobe_fonts")
 class FontInfo:
     font_id: str
     family_name: str
+    full_name: str
 
     @property
     def source_path(self) -> Path:
         return ADOBE_FONT_PATH / "r" / self.font_id
 
-    @property
-    def destination_path(self) -> Path:
-        return DEST_DIR / self.family_name
+    def iter_link_targets(self) -> list[tuple[Path, str]]:
+        """作成するシンボリックリンク先 (パス, ログ用ラベル)。full_name と family_name が両方あり異なる場合は両方。"""
+        primary = self.full_name or self.family_name
+        out: list[tuple[Path, str]] = [(DEST_DIR / primary, primary)]
+        if (
+            self.full_name
+            and self.family_name
+            and self.full_name != self.family_name
+            and primary != self.family_name
+        ):
+            out.append((DEST_DIR / self.family_name, self.family_name))
+        return out
 
 
 def parse_entitlements_xml(xml_path: Path) -> ET.Element | None:
@@ -50,19 +60,20 @@ def extract_font_info(font_element: ET.Element) -> FontInfo | None:
     if not family_name:
         return None
 
-    return FontInfo(font_id=font_id, family_name=family_name)
+    full_name = (properties.findtext("fullName") or "").strip()
+
+    return FontInfo(font_id=font_id, family_name=family_name, full_name=full_name)
 
 
-def create_symlink(font_info: FontInfo) -> bool:
-    if font_info.destination_path.exists():
-        print(f"既に存在: {font_info.destination_path}")
+def create_symlink(source: Path, destination: Path, label: str) -> bool:
+    if os.path.lexists(destination):
         return False
 
     try:
-        os.symlink(font_info.source_path, font_info.destination_path)
+        os.symlink(source, destination)
         return True
     except OSError as e:
-        print(f"シンボリックリンクの作成に失敗しました: {font_info.family_name} - {e}")
+        print(f"シンボリックリンクの作成に失敗しました: {label} - {e}")
         return False
 
 
@@ -80,8 +91,9 @@ def process_fonts(root: ET.Element) -> int:
         if font_info is None:
             continue
 
-        if create_symlink(font_info):
-            created_count += 1
+        for dest_path, link_label in font_info.iter_link_targets():
+            if create_symlink(font_info.source_path, dest_path, link_label):
+                created_count += 1
 
     return created_count
 
